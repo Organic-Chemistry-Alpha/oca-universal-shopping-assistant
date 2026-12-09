@@ -4,12 +4,13 @@
 <p align="center"><a href="https://github.com/user-attachments/assets/93b951bf-2a3a-4285-83f1-c748f69da0e4"><img src="oca-universal-store-engine-en.webp" width="1152" alt="Universal Store Engine, English presentation"></a></p>
 <p align="center"><a href="https://github.com/user-attachments/assets/7bf79034-387e-486b-a8ec-1d1ca386b05a"><img src="oca-universal-store-engine-pl.webp" width="1152" alt="Uniwersalny silnik sklepu, polska prezentacja"></a></p>
 <p align="center"><a href="assistant-demo.mp4?raw=true"><img src="assistant-demo.webp" width="1152" alt="Asystent zakupowy OCA – prezentacja wtyczki. Kliknij, aby pobrać film MP4."></a></p>
+<p align="center"><a href="assistant-demo-en.mp4?raw=true"><img src="assistant-demo-en.webp" width="1152" alt="OCA Universal Shopping Assistant – English presentation. Click to download the MP4."></a></p>
 
 # OCA Universal Shopping Assistant
 
 Wtyczka WordPress dla 18 profili OCA Universal Store Engine oraz samodzielnych sklepów WooCommerce. Po zmianie branży asystent pobiera opublikowaną ofertę właściwego sklepu. Kupujący ma dostęp do rozmowy na stronie głównej, w katalogu, na karcie produktu, w koszyku, kasie i na koncie.
 
-[**Pobierz instalator ZIP 1.0.0**](oca-universal-shopping-assistant-1.0.0.zip?raw=true) · [Instrukcja PL / English](INSTALL.md) · [Film MP4](assistant-demo.mp4?raw=true) · [Suma SHA-256](SHA256SUMS.txt)
+[**Pobierz instalator ZIP 1.0.0**](oca-universal-shopping-assistant-1.0.0.zip?raw=true) · [Instrukcja PL / English](INSTALL.md) · [Film MP4 po polsku](assistant-demo.mp4?raw=true) · [English MP4](assistant-demo-en.mp4?raw=true) · [Suma SHA-256](SHA256SUMS.txt)
 
 ## Od pytania do zakupu
 - **Znajdź produkt.** Zapytaj o nazwę, SKU lub numer CAS przypisany do produktu. Asystent korzysta z publicznych produktów aktywnego profilu, ich cen, atrybutów i dostępności.

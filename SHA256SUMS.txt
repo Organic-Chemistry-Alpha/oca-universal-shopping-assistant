@@ -1,0 +1,2 @@
+91eb90aa0700f16c6997989a97f2d551a517d481d2d4976c2b9f857eb16549f5  oca-universal-shopping-assistant-1.0.0.zip
+ac52736680e35dfdf984da5016c5ac349bb47f7bb9f4397c9ed3640ae603bc89  assistant-demo.mp4

@@ -1,5 +1,8 @@
 name: WordPress and WooCommerce integration
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -28,26 +31,96 @@ jobs:
       - name: Validate release files
         run: |
           sha256sum -c SHA256SUMS.txt
+          unzip -t oca-universal-shopping-assistant-1.0.0.zip
           unzip -q oca-universal-shopping-assistant-1.0.0.zip -d "$RUNNER_TEMP/archive"
           find "$RUNNER_TEMP/archive" -name '*.php' -print0 | xargs -0 -n1 php -l
           find "$RUNNER_TEMP/archive" -name '*.js' -print0 | xargs -0 -n1 node --check
-      - name: Test release on a disposable shop
+      - name: Prepare WordPress and WooCommerce packages
         run: |
           set -euo pipefail
-          test_dir="$RUNNER_TEMP/oca-test"
-          mkdir -p "$test_dir"
-          wp --path="$test_dir" core download
-          cd "$test_dir"
+          mkdir -p "$RUNNER_TEMP/oca-test"
+          cd "$RUNNER_TEMP/oca-test"
+          wp core download --version=7.2
           wp config create --dbname=assistant_test --dbuser=root --dbpass=disposable --dbhost=127.0.0.1:3306 --skip-check
           wp core install --url=http://example.test --title="OCA fixture" --admin_user=qa --admin_password=disposable-example --admin_email=qa@example.test
-          wp plugin install woocommerce --activate
-          wp eval 'WC_Install::create_pages();'
-          wp plugin install "$GITHUB_WORKSPACE/oca-universal-shopping-assistant-1.0.0.zip" --activate
-          OCA_ASSISTANT_TEST=1 wp eval-file "$GITHUB_WORKSPACE/wordpress-smoke.php" standalone
-          engine="$RUNNER_TEMP/oca-engine"
-          git clone --quiet --depth 1 --branch v1.1.1 https://github.com/Organic-Chemistry-Alpha/oca-universal-store-engine.git "$engine"
-          wp plugin install "$engine/dist/v1.1.1/oca-store-engine.zip" --activate
-          for package in "$engine"/dist/v1.1.1/oca-profile-*.zip; do
-            wp plugin install "$package" --activate
+          wp plugin install woocommerce --version=11.3.1
+          git clone --quiet --depth 1 --branch v1.1.1 https://github.com/Organic-Chemistry-Alpha/oca-universal-store-engine.git "$RUNNER_TEMP/oca-engine"
+      - name: Install and exercise the ZIP on a native WordPress request
+        env:
+          OCA_ASSISTANT_TEST: '1'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/oca-test"
+          driver="$RUNNER_TEMP/oca-smoke-driver.php"
+          cat > "$driver" <<'PHP'
+          <?php
+          if (PHP_SAPI !== 'cli' || getenv('OCA_ASSISTANT_TEST') !== '1') {
+              throw new RuntimeException('This driver is for a disposable CI instance.');
+          }
+          $_SERVER['HTTP_HOST'] = 'example.test';
+          $_SERVER['SERVER_NAME'] = 'example.test';
+          $_SERVER['REQUEST_METHOD'] = 'GET';
+          $_SERVER['REQUEST_URI'] = '/';
+          $_SERVER['SERVER_PORT'] = '80';
+          require getcwd() . '/wp-load.php';
+          require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+          function oca_activate_fixture_plugin(string $plugin): void {
+              $result = activate_plugin($plugin);
+              if (is_wp_error($result) || !is_plugin_active($plugin)) {
+                  throw new RuntimeException(is_wp_error($result) ? $result->get_error_message() : "Failed to activate $plugin");
+              }
+          }
+
+          $mode = $argv[1] ?? '';
+          if ($mode === 'activate') {
+              wp_set_current_user(1);
+              foreach (array_slice($argv, 2) as $plugin) {
+                  oca_activate_fixture_plugin($plugin);
+              }
+              return;
+          }
+          if ($mode === 'install') {
+              wp_set_current_user(1);
+              WC_Install::create_pages();
+              require_once ABSPATH . 'wp-admin/includes/file.php';
+              require_once ABSPATH . 'wp-admin/includes/misc.php';
+              require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+              add_filter('filesystem_method', static fn() => 'direct');
+              $installer = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+              $result = $installer->install($argv[2], ['overwrite_package' => true]);
+              if ($result !== true) {
+                  throw new RuntimeException(is_wp_error($result) ? $result->get_error_message() : 'Plugin installation failed.');
+              }
+              oca_activate_fixture_plugin('oca-universal-shopping-assistant/oca-universal-shopping-assistant.php');
+              return;
+          }
+          if (!in_array($mode, ['standalone', 'profiles'], true)) {
+              throw new RuntimeException("Unknown test mode: $mode");
+          }
+          // The shared WP-CLI smoke script uses only log() and success(). Expose
+          // those two callbacks after WordPress has finished its normal bootstrap.
+          if (!class_exists('WP_CLI', false)) {
+              final class WP_CLI {
+                  public static function log($line) { echo "$line\n"; }
+                  public static function success($line) { echo "PASS: $line\n"; }
+              }
+          }
+          define('WP_CLI', true);
+          $args = [$mode];
+          require $argv[2];
+          PHP
+          php "$driver" activate woocommerce/woocommerce.php
+          php "$driver" install "$GITHUB_WORKSPACE/oca-universal-shopping-assistant-1.0.0.zip"
+          php "$driver" standalone "$GITHUB_WORKSPACE/wordpress-smoke.php"
+          engine="$RUNNER_TEMP/oca-engine/dist/v1.1.1"
+          unzip -q "$engine/oca-store-engine.zip" -d wp-content/plugins
+          profiles=()
+          for archive in "$engine"/oca-profile-*.zip; do
+            unzip -q "$archive" -d wp-content/plugins
+            slug=$(basename "$archive" .zip)
+            profiles+=("$slug/$slug.php")
           done
-          OCA_ASSISTANT_TEST=1 wp eval-file "$GITHUB_WORKSPACE/wordpress-smoke.php" profiles
+          test "${#profiles[@]}" -eq 18
+          php "$driver" activate oca-store-engine/oca-store-engine.php "${profiles[@]}"
+          php "$driver" profiles "$GITHUB_WORKSPACE/wordpress-smoke.php"

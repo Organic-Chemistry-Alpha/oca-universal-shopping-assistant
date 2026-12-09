@@ -1,0 +1,53 @@
+name: WordPress and WooCommerce integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable
+          MYSQL_DATABASE: assistant_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pdisposable"
+          --health-interval=5s --health-timeout=3s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, intl, mbstring, gd
+          tools: wp-cli
+          coverage: none
+      - name: Validate release files
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          unzip -q oca-universal-shopping-assistant-1.0.0.zip -d "$RUNNER_TEMP/archive"
+          find "$RUNNER_TEMP/archive" -name '*.php' -print0 | xargs -0 -n1 php -l
+          find "$RUNNER_TEMP/archive" -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Test release on a disposable shop
+        run: |
+          set -euo pipefail
+          test_dir="$RUNNER_TEMP/oca-test"
+          mkdir -p "$test_dir"
+          wp --path="$test_dir" core download
+          cd "$test_dir"
+          wp config create --dbname=assistant_test --dbuser=root --dbpass=disposable --dbhost=127.0.0.1:3306 --skip-check
+          wp core install --url=http://example.test --title="OCA fixture" --admin_user=qa --admin_password=disposable-example --admin_email=qa@example.test
+          wp plugin install woocommerce --activate
+          wp eval 'WC_Install::create_pages();'
+          wp plugin install "$GITHUB_WORKSPACE/oca-universal-shopping-assistant-1.0.0.zip" --activate
+          OCA_ASSISTANT_TEST=1 wp eval-file "$GITHUB_WORKSPACE/wordpress-smoke.php" standalone
+          engine="$RUNNER_TEMP/oca-engine"
+          git clone --quiet --depth 1 --branch v1.1.1 https://github.com/Organic-Chemistry-Alpha/oca-universal-store-engine.git "$engine"
+          wp plugin install "$engine/dist/v1.1.1/oca-store-engine.zip" --activate
+          for package in "$engine"/dist/v1.1.1/oca-profile-*.zip; do
+            wp plugin install "$package" --activate
+          done
+          OCA_ASSISTANT_TEST=1 wp eval-file "$GITHUB_WORKSPACE/wordpress-smoke.php" profiles
